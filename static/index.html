@@ -1266,6 +1266,21 @@
           ? downNodes.map((n) => `Node ${n.id} (XID ${n.xid}, Util 0%)`).join(", ")
           : "None (all 16 nodes / 128 H100 GPUs healthy)";
 
+        const actions = [];
+        if (state.breach) {
+          if (downNodes.length > 0) {
+            actions.push("   • Dispatch DC ops immediately to recover faulted GPU node(s) and restore >=99% SLA.");
+          }
+          actions.push("   • Issue formal covenant breach notice and cure plan to facility agent within 24 hours.");
+          if (noi < state.debt_service) {
+            actions.push("   • Prepare reserve draw or equity cure to bridge monthly debt service shortfall.");
+          } else {
+            actions.push("   • Negotiate covenant waiver or post equity cure to restore required DSCR coverage buffer.");
+          }
+        } else {
+          actions.push("   • Continue routine DCGM telemetry monitoring; no lender intervention required.");
+        }
+
         return [
           "MEMORANDUM — GPU INFRASTRUCTURE FACILITY MONITORING",
           `Date: ${new Date().toISOString().slice(0, 10)}   |   Mode: Local Mock Fallback`,
@@ -1285,11 +1300,7 @@
           `   Debt Service:        ${formatMoney(state.debt_service)}`,
           "",
           "3. RECOMMENDED ACTION",
-          state.breach
-            ? "   • Dispatch DC ops immediately to recover XID 79 faulted GPU node(s) and restore >=99% SLA.\n" +
-              "   • Issue formal covenant breach notice and cure plan to facility agent within 24 hours.\n" +
-              "   • Prepare reserve draw or equity cure to bridge monthly debt service shortfall."
-            : "   • Continue routine DCGM telemetry monitoring; no lender intervention required."
+          ...actions
         ].join("\n");
       }
 
