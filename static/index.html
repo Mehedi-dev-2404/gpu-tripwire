@@ -1,0 +1,1662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GPU Tripwire — H100 Loan &amp; SLA Covenant Monitor</title>
+  <style>
+    :root {
+      --bg: #0a0e17;
+      --surface: #111827;
+      --surface-elevated: #161f32;
+      --border: #1f2a3d;
+      --border-strong: #2d3b55;
+      --text: #f3f4f6;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --green: #10b981;
+      --green-bright: #34d399;
+      --green-bg: rgba(16, 185, 129, 0.12);
+      --green-border: rgba(16, 185, 129, 0.38);
+      --red: #ef4444;
+      --red-bright: #f87171;
+      --red-deep: #991b1b;
+      --red-bg: rgba(239, 68, 68, 0.14);
+      --red-border: rgba(239, 68, 68, 0.45);
+      --amber: #f59e0b;
+      --amber-bg: rgba(245, 158, 11, 0.14);
+      --amber-border: rgba(245, 158, 11, 0.4);
+      --blue: #3b82f6;
+      --blue-bg: rgba(59, 130, 246, 0.14);
+      --mono: "SFMono-Regular", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .mono {
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Top Header */
+    header {
+      background: rgba(17, 24, 39, 0.92);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      backdrop-filter: blur(8px);
+    }
+
+    .header-inner {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 14px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, #10b981, #059669);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 14px;
+      color: #052e16;
+      letter-spacing: -0.04em;
+      transition: background 0.25s ease;
+    }
+
+    body.is-breach .brand-mark {
+      background: linear-gradient(135deg, #ef4444, #b91c1c);
+      color: #fff;
+    }
+
+    .brand h1 {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .brand-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .api-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-elevated);
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: border-color 0.15s ease;
+    }
+
+    .api-pill:hover {
+      border-color: var(--text-dim);
+    }
+
+    .api-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+    }
+
+    .api-pill.mock {
+      border-color: var(--amber-border);
+      background: var(--amber-bg);
+      color: #fcd34d;
+    }
+
+    .api-pill.mock .api-dot {
+      background: var(--amber);
+      box-shadow: 0 0 8px var(--amber);
+    }
+
+    /* Buttons */
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface-elevated);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.08s ease, opacity 0.15s ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: #1e293b;
+      border-color: #475569;
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-danger {
+      background: #dc2626;
+      border-color: #ef4444;
+      color: #fff;
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: #b91c1c;
+      border-color: #f87171;
+    }
+
+    .btn-primary {
+      background: #2563eb;
+      border-color: #3b82f6;
+      color: #fff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: #1d4ed8;
+      border-color: #60a5fa;
+    }
+
+    .btn-ghost {
+      background: transparent;
+      border-color: var(--border-strong);
+      color: var(--text-muted);
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      color: var(--text);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .btn-sm {
+      font-size: 12px;
+      padding: 5px 10px;
+      border-radius: 6px;
+    }
+
+    /* Red Breach Banner */
+    .breach-banner {
+      display: none;
+      background: linear-gradient(90deg, #991b1b 0%, #dc2626 50%, #991b1b 100%);
+      border-bottom: 2px solid #f87171;
+      color: #fff;
+    }
+
+    .breach-banner.visible {
+      display: block;
+      animation: bannerSlide 0.22s ease-out;
+    }
+
+    @keyframes bannerSlide {
+      from {
+        opacity: 0;
+        transform: translateY(-6px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .breach-inner {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 13px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .breach-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .breach-pulse {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.8);
+      animation: pulse 1.4s infinite;
+      flex-shrink: 0;
+    }
+
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.75); }
+      70% { box-shadow: 0 0 0 10px rgba(255, 255, 255, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); }
+    }
+
+    .breach-title {
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .breach-detail {
+      font-size: 13px;
+      color: #fee2e2;
+      margin-top: 2px;
+    }
+
+    .breach-cta {
+      background: #fff;
+      color: #991b1b;
+      border-color: #fff;
+      font-weight: 700;
+    }
+
+    .breach-cta:hover:not(:disabled) {
+      background: #fee2e2;
+      border-color: #fee2e2;
+    }
+
+    /* Main Container */
+    main {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+
+    .card-title {
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    /* Hero KPI Strip */
+    .hero-grid {
+      display: grid;
+      grid-template-columns: 1.45fr 1fr;
+      gap: 20px;
+    }
+
+    .dscr-card {
+      position: relative;
+      overflow: hidden;
+      border-color: var(--green-border);
+      background: radial-gradient(circle at top right, rgba(16, 185, 129, 0.09), transparent 55%), var(--surface);
+      transition: border-color 0.25s ease, background 0.25s ease;
+    }
+
+    body.is-breach .dscr-card {
+      border-color: var(--red-border);
+      background: radial-gradient(circle at top right, rgba(239, 68, 68, 0.14), transparent 58%), var(--surface);
+    }
+
+    .dscr-hero-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+
+    .dscr-main {
+      display: flex;
+      align-items: baseline;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .dscr-value {
+      font-size: clamp(54px, 7vw, 82px);
+      font-weight: 800;
+      line-height: 0.95;
+      letter-spacing: -0.04em;
+      color: var(--green-bright);
+      transition: color 0.2s ease;
+    }
+
+    body.is-breach .dscr-value {
+      color: var(--red-bright);
+    }
+
+    .dscr-covenant-block {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .dscr-vs {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+
+    .dscr-vs strong {
+      color: var(--text);
+      font-size: 20px;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 5px 10px;
+      border-radius: 6px;
+      width: fit-content;
+    }
+
+    .status-badge.ok {
+      background: var(--green-bg);
+      color: var(--green-bright);
+      border: 1px solid var(--green-border);
+    }
+
+    .status-badge.breach {
+      background: var(--red-bg);
+      color: #fca5a5;
+      border: 1px solid var(--red-border);
+    }
+
+    /* DSCR Meter */
+    .meter-wrap {
+      margin-top: 20px;
+    }
+
+    .meter-track {
+      position: relative;
+      height: 12px;
+      border-radius: 999px;
+      background: #1e293b;
+      overflow: visible;
+    }
+
+    .meter-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #059669, #34d399);
+      transition: width 0.3s ease, background 0.25s ease;
+    }
+
+    body.is-breach .meter-fill {
+      background: linear-gradient(90deg, #b91c1c, #f87171);
+    }
+
+    .meter-marker {
+      position: absolute;
+      top: -6px;
+      bottom: -6px;
+      width: 3px;
+      background: #fff;
+      border-radius: 2px;
+      box-shadow: 0 0 8px rgba(255, 255, 255, 0.7);
+      transition: left 0.25s ease;
+    }
+
+    .meter-labels {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 8px;
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    /* Availability Card */
+    .avail-card {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .avail-number-row {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .avail-value {
+      font-size: clamp(42px, 5vw, 56px);
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.03em;
+      color: var(--green-bright);
+    }
+
+    .avail-value.warn {
+      color: var(--amber);
+    }
+
+    .avail-value.crit {
+      color: var(--red-bright);
+    }
+
+    .avail-sub {
+      font-size: 14px;
+      color: var(--text-muted);
+      margin-top: 8px;
+    }
+
+    .sla-tiers {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 16px;
+    }
+
+    .sla-tier {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-elevated);
+      font-size: 11px;
+      color: var(--text-dim);
+      transition: all 0.2s ease;
+    }
+
+    .sla-tier strong {
+      display: block;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 2px;
+    }
+
+    .sla-tier.active-ok {
+      border-color: var(--green-border);
+      background: var(--green-bg);
+      color: var(--green-bright);
+    }
+
+    .sla-tier.active-ok strong {
+      color: #fff;
+    }
+
+    .sla-tier.active-warn {
+      border-color: var(--amber-border);
+      background: var(--amber-bg);
+      color: #fcd34d;
+    }
+
+    .sla-tier.active-warn strong {
+      color: #fff;
+    }
+
+    .sla-tier.active-crit {
+      border-color: var(--red-border);
+      background: var(--red-bg);
+      color: #fca5a5;
+    }
+
+    .sla-tier.active-crit strong {
+      color: #fff;
+    }
+
+    /* Main Workspace Grid */
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    .right-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    /* 16-Node Grid */
+    .node-legend {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+    }
+
+    .dot.green {
+      background: var(--green);
+      box-shadow: 0 0 6px var(--green);
+    }
+
+    .dot.red {
+      background: var(--red);
+      box-shadow: 0 0 6px var(--red);
+    }
+
+    .nodes-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .node-tile {
+      border-radius: 10px;
+      padding: 12px;
+      border: 1px solid var(--green-border);
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.14) 0%, rgba(16, 185, 129, 0.05) 100%);
+      transition: transform 0.15s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .node-tile:hover {
+      transform: translateY(-1px);
+    }
+
+    .node-tile.down {
+      border-color: var(--red-border);
+      background: linear-gradient(180deg, rgba(239, 68, 68, 0.24) 0%, rgba(153, 27, 27, 0.14) 100%);
+      box-shadow: inset 0 0 0 1px rgba(248, 113, 113, 0.25);
+    }
+
+    .node-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .node-id {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .node-state {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(16, 185, 129, 0.2);
+      color: var(--green-bright);
+    }
+
+    .node-tile.down .node-state {
+      background: rgba(239, 68, 68, 0.3);
+      color: #fecaca;
+    }
+
+    .node-gpu-tag {
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .node-metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 12px;
+      font-size: 10.5px;
+      color: var(--text-muted);
+    }
+
+    .node-metrics span {
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .node-metrics strong {
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .node-xid {
+      margin-top: 8px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(255, 255, 255, 0.07);
+      font-size: 11px;
+      display: flex;
+      justify-content: space-between;
+      color: var(--text-dim);
+    }
+
+    .node-tile.down .node-xid {
+      color: #fca5a5;
+      font-weight: 700;
+    }
+
+    /* Cash Flow Breakdown */
+    .cf-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    .cf-table tr {
+      border-bottom: 1px solid var(--border);
+    }
+
+    .cf-table tr:last-child {
+      border-bottom: none;
+    }
+
+    .cf-table td {
+      padding: 9px 0;
+    }
+
+    .cf-table td:last-child {
+      text-align: right;
+      font-family: var(--mono);
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+
+    .cf-label {
+      color: var(--text-muted);
+    }
+
+    .cf-sub {
+      font-size: 11px;
+      color: var(--text-dim);
+      display: block;
+    }
+
+    .cf-neg {
+      color: var(--red-bright);
+    }
+
+    .cf-pos {
+      color: var(--green-bright);
+    }
+
+    .cf-row-total td {
+      padding-top: 12px;
+      padding-bottom: 12px;
+      border-top: 1px solid var(--border-strong);
+      color: var(--text);
+      font-weight: 700;
+      font-size: 14px;
+    }
+
+    .cf-bar {
+      display: flex;
+      height: 10px;
+      border-radius: 999px;
+      overflow: hidden;
+      background: #1e293b;
+      margin-top: 14px;
+      gap: 2px;
+    }
+
+    .cf-bar-seg {
+      height: 100%;
+      transition: width 0.3s ease;
+    }
+
+    .cf-bar-legend {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    .cf-bar-legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .swatch {
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    /* Contract Paste Box */
+    .contract-box {
+      width: 100%;
+      min-height: 112px;
+      resize: vertical;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: #0b1120;
+      color: var(--text);
+      font-family: var(--mono);
+      font-size: 12px;
+      line-height: 1.5;
+      padding: 12px;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    .contract-box:focus {
+      border-color: var(--blue);
+    }
+
+    .contract-box::placeholder {
+      color: var(--text-dim);
+    }
+
+    .contract-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 10px;
+      flex-wrap: wrap;
+    }
+
+    .contract-status {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .contract-status.ok {
+      color: var(--green-bright);
+    }
+
+    .contract-status.err {
+      color: var(--red-bright);
+    }
+
+    /* Lender Memo Panel */
+    .memo-card {
+      border-color: var(--border-strong);
+    }
+
+    .memo-card.hidden {
+      display: none;
+    }
+
+    .memo-body {
+      background: #0b1120;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 16px;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.65;
+      color: #e2e8f0;
+      white-space: pre-wrap;
+      max-height: 360px;
+      overflow-y: auto;
+    }
+
+    .memo-meta {
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: #1e293b;
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      font-size: 13px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 50;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Responsive */
+    @media (max-width: 1024px) {
+      .hero-grid,
+      .workspace-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .nodes-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .sla-tiers {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark mono">GT</div>
+        <div>
+          <h1>GPU Tripwire</h1>
+          <div class="brand-sub">16-Node H100 Cluster &middot; Loan Covenant &amp; SLA Monitor</div>
+        </div>
+      </div>
+      <div class="header-right">
+        <button id="apiPill" class="api-pill" type="button" title="Click to retry live API connection">
+          <span class="api-dot"></span>
+          <span id="apiPillText">Connecting...</span>
+        </button>
+        <button id="btnFail" class="btn btn-danger" type="button">Fail node</button>
+        <button id="btnReset" class="btn" type="button">Reset</button>
+        <button id="btnMemo" class="btn btn-primary" type="button">Lender memo</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="breachBanner" class="breach-banner" role="alert" aria-live="assertive">
+    <div class="breach-inner">
+      <div class="breach-left">
+        <span class="breach-pulse"></span>
+        <div>
+          <div class="breach-title">Covenant Breach Triggered</div>
+          <div id="breachDetail" class="breach-detail mono">
+            DSCR 0.88x is below the 1.20x minimum covenant.
+          </div>
+        </div>
+      </div>
+      <button id="btnBannerMemo" class="btn breach-cta" type="button">Generate Lender Memo</button>
+    </div>
+  </div>
+
+  <main>
+    <!-- Hero KPI Row: Huge DSCR vs Covenant + Availability -->
+    <section class="hero-grid">
+      <div class="card dscr-card">
+        <div class="card-header">
+          <span class="card-title">Debt Service Coverage Ratio (DSCR)</span>
+          <span id="dscrBadge" class="status-badge ok">Compliant</span>
+        </div>
+        <div class="dscr-hero-row">
+          <div class="dscr-main">
+            <div id="dscrValue" class="dscr-value mono">1.27x</div>
+            <div class="dscr-covenant-block">
+              <div class="dscr-vs">
+                vs <strong id="covenantValue" class="mono">1.20x</strong> covenant
+              </div>
+              <div id="dscrDelta" class="mono" style="font-size: 13px; color: var(--green-bright);">
+                +0.07x headroom
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="meter-wrap">
+          <div class="meter-track">
+            <div id="dscrBarFill" class="meter-fill" style="width: 63.5%;"></div>
+            <div id="covenantMarker" class="meter-marker" style="left: 60%;" title="Covenant Threshold"></div>
+          </div>
+          <div class="meter-labels mono">
+            <span>0.00x</span>
+            <span id="covenantMarkerLabel">Covenant 1.20x</span>
+            <span id="scaleMaxLabel">2.00x</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card avail-card">
+        <div>
+          <div class="card-header">
+            <span class="card-title">Cluster Availability &amp; SLA Tier</span>
+            <span id="slaBadge" class="status-badge ok">0% Credit</span>
+          </div>
+          <div class="avail-number-row">
+            <div id="availValue" class="avail-value mono">100.0%</div>
+          </div>
+          <div id="availSub" class="avail-sub mono">16 / 16 nodes online &middot; 128 / 128 H100 GPUs</div>
+        </div>
+        <div class="sla-tiers mono">
+          <div id="tierOk" class="sla-tier active-ok">
+            <strong>&ge; 99.0%</strong>
+            No SLA credit
+          </div>
+          <div id="tierWarn" class="sla-tier">
+            <strong>&lt; 99.0%</strong>
+            10% rev credit
+          </div>
+          <div id="tierCrit" class="sla-tier">
+            <strong>&lt; 95.0%</strong>
+            25% rev credit
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Lender Memo Output (shown when generated) -->
+    <section id="memoCard" class="card memo-card hidden">
+      <div class="card-header">
+        <div>
+          <span class="card-title">Lender Notice &amp; Covenant Memo</span>
+          <span id="memoMeta" class="memo-meta mono" style="margin-left: 10px;"></span>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button id="btnCopyMemo" class="btn btn-sm" type="button">Copy memo</button>
+          <button id="btnCloseMemo" class="btn btn-sm btn-ghost" type="button">Dismiss</button>
+        </div>
+      </div>
+      <div id="memoBody" class="memo-body"></div>
+    </section>
+
+    <!-- Main Workspace: 16-Node Grid + Cash Flow & Contract Parser -->
+    <section class="workspace-grid">
+      <!-- 16-Node Cluster Grid -->
+      <div class="card">
+        <div class="card-header">
+          <span class="card-title">16-Node H100 Fleet Telemetry</span>
+          <div class="node-legend mono">
+            <span class="legend-item"><span class="dot green"></span><span id="countHealthy">16</span> Healthy</span>
+            <span class="legend-item"><span class="dot red"></span><span id="countDown">0</span> Failed</span>
+          </div>
+        </div>
+        <div id="nodesGrid" class="nodes-grid"></div>
+      </div>
+
+      <!-- Right Column: Cash Flow Breakdown + Paste Contract -->
+      <div class="right-stack">
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Monthly Cash Flow Breakdown</span>
+            <span class="mono" style="font-size: 11px; color: var(--text-dim);">NOI / Debt Service</span>
+          </div>
+          <table class="cf-table">
+            <tbody>
+              <tr>
+                <td class="cf-label">
+                  Gross Revenue
+                  <span class="cf-sub">128 H100 GPUs contracted monthly revenue</span>
+                </td>
+                <td id="cfRevenue" class="cf-pos">$186,880</td>
+              </tr>
+              <tr>
+                <td class="cf-label">
+                  Less: SLA Revenue Credit
+                  <span id="cfCreditNote" class="cf-sub">Availability compliant (0%)</span>
+                </td>
+                <td id="cfCredit">$0</td>
+              </tr>
+              <tr>
+                <td class="cf-label">
+                  Less: Operating Expenses (OpEx)
+                  <span class="cf-sub">Power, cooling, colocation &amp; ops</span>
+                </td>
+                <td id="cfOpex">-$35,000</td>
+              </tr>
+              <tr class="cf-row-total">
+                <td>Net Operating Income (NOI)</td>
+                <td id="cfNoi">$151,880</td>
+              </tr>
+              <tr>
+                <td class="cf-label">
+                  Monthly Debt Service
+                  <span class="cf-sub">Principal &amp; interest due</span>
+                </td>
+                <td id="cfDebt">$120,000</td>
+              </tr>
+              <tr class="cf-row-total">
+                <td>DSCR (NOI &divide; Debt Service)</td>
+                <td id="cfDscr" class="cf-pos">1.27x</td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div class="cf-bar" aria-label="Revenue allocation bar">
+            <div id="segNoi" class="cf-bar-seg" style="background: var(--green); width: 81.3%;"></div>
+            <div id="segOpex" class="cf-bar-seg" style="background: var(--blue); width: 18.7%;"></div>
+            <div id="segCredit" class="cf-bar-seg" style="background: var(--red); width: 0%;"></div>
+          </div>
+          <div class="cf-bar-legend">
+            <span><i class="swatch" style="background: var(--green);"></i>NOI</span>
+            <span><i class="swatch" style="background: var(--blue);"></i>OpEx</span>
+            <span><i class="swatch" style="background: var(--red);"></i>SLA Credit</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Paste Loan / SLA Contract</span>
+            <button id="btnSampleContract" class="btn btn-sm btn-ghost" type="button">Load sample</button>
+          </div>
+          <textarea
+            id="contractInput"
+            class="contract-box"
+            placeholder="Paste loan covenant or GPU hosting SLA text here (e.g. '16 nodes x 8 H100s at $2.10/GPU-hr, monthly OpEx $38,000, debt service $125,000, minimum DSCR covenant 1.30x')..."
+          ></textarea>
+          <div class="contract-actions">
+            <span id="contractStatus" class="contract-status">Posts to /contract and updates state</span>
+            <button id="btnApplyContract" class="btn btn-primary" type="button">Apply Contract</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const DEFAULT_CONFIG = {
+        totalNodes: 16,
+        gpusPerNode: 8,
+        ratePerGpuHr: 2.0,
+        hoursPerMonth: 730,
+        opex: 35000,
+        debt_service: 120000,
+        covenant: 1.20
+      };
+
+      const SAMPLE_CONTRACT =
+        "EQUIPMENT FINANCING & GPU SLA SCHEDULE\n" +
+        "Collateral: 16 nodes x 8 NVIDIA H100 GPUs (128 GPUs total).\n" +
+        "Contracted Rate: $2.00/GPU-hr across 730 hours/month.\n" +
+        "Operating Expenses (OpEx): $38,000/month.\n" +
+        "Monthly Debt Service: $125,000/month.\n" +
+        "Financial Covenant: Borrower shall maintain minimum DSCR of 1.30x.\n" +
+        "SLA Credits: Availability < 99% triggers 10% revenue credit; < 95% triggers 25% revenue credit.";
+
+      // Local mock engine (used automatically whenever the backend API is unreachable)
+      let mockConfig = { ...DEFAULT_CONFIG };
+      let mockNodes = createInitialNodes();
+      let isMockMode = false;
+      let currentState = null;
+
+      function createInitialNodes() {
+        const temps = [61, 63, 62, 64, 60, 65, 62, 63, 61, 64, 62, 65, 63, 61, 64, 62];
+        const utils = [0.93, 0.95, 0.92, 0.94, 0.96, 0.91, 0.94, 0.93, 0.95, 0.92, 0.94, 0.93, 0.96, 0.92, 0.94, 0.95];
+        return Array.from({ length: 16 }, (_, idx) => ({
+          id: idx + 1,
+          healthy: true,
+          temp_c: temps[idx],
+          util: utils[idx],
+          xid: 0
+        }));
+      }
+
+      function computeMockState() {
+        const totalGpus = mockConfig.totalNodes * mockConfig.gpusPerNode;
+        const healthyNodes = mockNodes.filter((n) => n.healthy).length;
+        const healthyGpus = healthyNodes * mockConfig.gpusPerNode;
+        const availability = Number((healthyGpus / totalGpus).toFixed(4));
+        const revenue = Math.round(totalGpus * mockConfig.ratePerGpuHr * mockConfig.hoursPerMonth);
+
+        let creditRate = 0;
+        if (availability < 0.95) {
+          creditRate = 0.25;
+        } else if (availability < 0.99) {
+          creditRate = 0.10;
+        }
+        const sla_credit = Math.round(revenue * creditRate);
+        const opex = Math.round(mockConfig.opex);
+        const debt_service = Math.round(mockConfig.debt_service);
+        const dscr = debt_service > 0
+          ? Number(((revenue - sla_credit - opex) / debt_service).toFixed(2))
+          : 0;
+        const covenant = Number(mockConfig.covenant.toFixed(2));
+        const breach = dscr < covenant;
+
+        return {
+          nodes: mockNodes.map((n) => ({ ...n })),
+          availability,
+          revenue,
+          sla_credit,
+          opex,
+          debt_service,
+          dscr,
+          covenant,
+          breach
+        };
+      }
+
+      function mockFailNode() {
+        const healthy = mockNodes.filter((n) => n.healthy);
+        if (healthy.length > 0) {
+          const pick = healthy[Math.floor(Math.random() * healthy.length)];
+          pick.healthy = false;
+          pick.xid = 79;
+          pick.util = 0;
+          pick.temp_c = 32;
+        }
+        return computeMockState();
+      }
+
+      function mockReset() {
+        mockConfig = { ...DEFAULT_CONFIG };
+        mockNodes = createInitialNodes();
+        return computeMockState();
+      }
+
+      function parseCurrency(text, patterns) {
+        for (const rx of patterns) {
+          const m = text.match(rx);
+          if (m && m[1]) {
+            const val = parseFloat(m[1].replace(/,/g, ""));
+            if (Number.isFinite(val) && val > 0) return val;
+          }
+        }
+        return null;
+      }
+
+      function mockApplyContract(text) {
+        const cov = parseCurrency(text, [
+          /covenant[^0-9]*([0-9]+(?:\.[0-9]+)?)/i,
+          /dscr[^0-9]*([0-9]+(?:\.[0-9]+)?)\s*x?/i
+        ]);
+        const debt = parseCurrency(text, [
+          /debt\s*service[^0-9$]*\$?\s*([0-9][0-9,]*(?:\.[0-9]+)?)/i
+        ]);
+        const opex = parseCurrency(text, [
+          /(?:opex|operating\s*expenses?)[^0-9$]*\$?\s*([0-9][0-9,]*(?:\.[0-9]+)?)/i
+        ]);
+        const rate = parseCurrency(text, [
+          /\$\s*([0-9]+(?:\.[0-9]+)?)\s*\/\s*gpu[-\s]*hr/i,
+          /rate[^0-9$]*\$\s*([0-9]+(?:\.[0-9]+)?)/i
+        ]);
+        const hrs = parseCurrency(text, [
+          /([0-9]+)\s*(?:hrs|hours)\s*\/\s*month/i
+        ]);
+
+        if (cov !== null && cov < 10) mockConfig.covenant = cov;
+        if (debt !== null) mockConfig.debt_service = debt;
+        if (opex !== null) mockConfig.opex = opex;
+        if (rate !== null && rate < 100) mockConfig.ratePerGpuHr = rate;
+        if (hrs !== null && hrs <= 744) mockConfig.hoursPerMonth = hrs;
+
+        return computeMockState();
+      }
+
+      function mockGenerateMemo(state) {
+        const downNodes = state.nodes.filter((n) => !n.healthy);
+        const availPct = formatPct(state.availability);
+        const noi = state.revenue - state.sla_credit - state.opex;
+        const statusLine = state.breach
+          ? "STATUS: COVENANT BREACH — IMMEDIATE LENDER NOTICE REQUIRED"
+          : "STATUS: COMPLIANT — ALL COVENANTS WITHIN THRESHOLD";
+
+        const nodeList = downNodes.length
+          ? downNodes.map((n) => `Node ${n.id} (XID ${n.xid}, Util 0%)`).join(", ")
+          : "None (all 16 nodes / 128 H100 GPUs healthy)";
+
+        return [
+          "MEMORANDUM — GPU INFRASTRUCTURE FACILITY MONITORING",
+          `Date: ${new Date().toISOString().slice(0, 10)}   |   Mode: Local Mock Fallback`,
+          "----------------------------------------------------------------",
+          statusLine,
+          "",
+          "1. EXECUTIVE SUMMARY",
+          `   Current DSCR:        ${Number(state.dscr).toFixed(2)}x (Covenant Minimum: ${Number(state.covenant).toFixed(2)}x)`,
+          `   Cluster Availability:${availPct} (${state.nodes.length - downNodes.length}/${state.nodes.length} nodes online)`,
+          `   Impacted Hardware:   ${nodeList}`,
+          "",
+          "2. CASH FLOW WATERFALL (MONTHLY)",
+          `   Gross Revenue:       ${formatMoney(state.revenue)}`,
+          `   SLA Revenue Credit: -${formatMoney(state.sla_credit)}`,
+          `   Operating Expenses: -${formatMoney(state.opex)}`,
+          `   Net Operating Inc.:  ${formatMoney(noi)}`,
+          `   Debt Service:        ${formatMoney(state.debt_service)}`,
+          "",
+          "3. RECOMMENDED ACTION",
+          state.breach
+            ? "   • Dispatch DC ops immediately to recover XID 79 faulted GPU node(s) and restore >=99% SLA.\n" +
+              "   • Issue formal covenant breach notice and cure plan to facility agent within 24 hours.\n" +
+              "   • Prepare reserve draw or equity cure to bridge monthly debt service shortfall."
+            : "   • Continue routine DCGM telemetry monitoring; no lender intervention required."
+        ].join("\n");
+      }
+
+      // API Layer with graceful fallback to mock mode
+      async function apiRequest(path, options = {}) {
+        if (window.location.protocol === "file:") {
+          throw new Error("file:// protocol — using mock mode");
+        }
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 6000);
+        try {
+          const res = await fetch(path, {
+            headers: { "Content-Type": "application/json" },
+            signal: controller.signal,
+            ...options
+          });
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+          }
+          const data = await res.json();
+          setApiMode(false);
+          return data;
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
+      function normalizeState(payload) {
+        if (!payload) return computeMockState();
+        return payload.nodes ? payload : (payload.state || payload);
+      }
+
+      function setApiMode(mock) {
+        isMockMode = mock;
+        const pill = document.getElementById("apiPill");
+        const text = document.getElementById("apiPillText");
+        if (mock) {
+          pill.classList.add("mock");
+          text.textContent = "Mock Mode (API Offline)";
+        } else {
+          pill.classList.remove("mock");
+          text.textContent = "API Connected";
+        }
+      }
+
+      // Formatting helpers
+      function formatMoney(num) {
+        const n = Number(num) || 0;
+        return "$" + Math.round(n).toLocaleString("en-US");
+      }
+
+      function formatPct(val) {
+        const n = Number(val) || 0;
+        const pct = n <= 1.0001 ? n * 100 : n;
+        return pct.toFixed(1) + "%";
+      }
+
+      function formatUtil(val) {
+        const n = Number(val) || 0;
+        const pct = n <= 1.0001 ? Math.round(n * 100) : Math.round(n);
+        return pct + "%";
+      }
+
+      let toastTimer = null;
+      function showToast(msg) {
+        const el = document.getElementById("toast");
+        el.textContent = msg;
+        el.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+      }
+
+      // Render UI
+      function render(state) {
+        currentState = state;
+        const nodes = Array.isArray(state.nodes) ? state.nodes : [];
+        const dscr = Number(state.dscr) || 0;
+        const covenant = Number(state.covenant) || 1.20;
+        const breach = Boolean(state.breach);
+        const availability = Number(state.availability) || 0;
+        const availFrac = availability <= 1.0001 ? availability : availability / 100;
+        const revenue = Number(state.revenue) || 0;
+        const slaCredit = Number(state.sla_credit) || 0;
+        const opex = Number(state.opex) || 0;
+        const debtService = Number(state.debt_service) || 0;
+        const noi = revenue - slaCredit - opex;
+
+        document.body.classList.toggle("is-breach", breach);
+
+        // Breach banner
+        const banner = document.getElementById("breachBanner");
+        banner.classList.toggle("visible", breach);
+        if (breach) {
+          const shortfall = (covenant - dscr).toFixed(2);
+          document.getElementById("breachDetail").textContent =
+            `DSCR ${dscr.toFixed(2)}x is ${shortfall}x below the ${covenant.toFixed(2)}x covenant · ` +
+            `Availability ${formatPct(availFrac)} · SLA Credit -${formatMoney(slaCredit)}`;
+        }
+
+        // Huge DSCR vs Covenant
+        document.getElementById("dscrValue").textContent = `${dscr.toFixed(2)}x`;
+        document.getElementById("covenantValue").textContent = `${covenant.toFixed(2)}x`;
+
+        const dscrBadge = document.getElementById("dscrBadge");
+        dscrBadge.textContent = breach ? "COVENANT BREACH" : "COMPLIANT";
+        dscrBadge.className = "status-badge " + (breach ? "breach" : "ok");
+
+        const delta = dscr - covenant;
+        const dscrDelta = document.getElementById("dscrDelta");
+        if (delta >= 0) {
+          dscrDelta.textContent = `+${delta.toFixed(2)}x headroom above covenant`;
+          dscrDelta.style.color = "var(--green-bright)";
+        } else {
+          dscrDelta.textContent = `${delta.toFixed(2)}x below covenant minimum`;
+          dscrDelta.style.color = "var(--red-bright)";
+        }
+
+        const scaleMax = Math.max(2.0, covenant + 0.6, dscr + 0.25);
+        const fillPct = Math.max(0, Math.min(100, (dscr / scaleMax) * 100));
+        const markerPct = Math.max(0, Math.min(100, (covenant / scaleMax) * 100));
+        document.getElementById("dscrBarFill").style.width = `${fillPct.toFixed(1)}%`;
+        document.getElementById("covenantMarker").style.left = `${markerPct.toFixed(1)}%`;
+        document.getElementById("covenantMarkerLabel").textContent = `Covenant ${covenant.toFixed(2)}x`;
+        document.getElementById("scaleMaxLabel").textContent = `${scaleMax.toFixed(2)}x`;
+
+        // Availability & SLA Tiers
+        const healthyNodes = nodes.filter((n) => n.healthy).length;
+        const downNodes = nodes.length - healthyNodes;
+        const healthyGpus = healthyNodes * 8;
+        const totalGpus = nodes.length * 8;
+
+        const availEl = document.getElementById("availValue");
+        availEl.textContent = formatPct(availFrac);
+        availEl.className = "avail-value mono" + (availFrac < 0.95 ? " crit" : availFrac < 0.99 ? " warn" : "");
+        document.getElementById("availSub").textContent =
+          `${healthyNodes} / ${nodes.length} nodes online · ${healthyGpus} / ${totalGpus} H100 GPUs`;
+
+        const slaBadge = document.getElementById("slaBadge");
+        const tierOk = document.getElementById("tierOk");
+        const tierWarn = document.getElementById("tierWarn");
+        const tierCrit = document.getElementById("tierCrit");
+        tierOk.className = "sla-tier";
+        tierWarn.className = "sla-tier";
+        tierCrit.className = "sla-tier";
+
+        if (availFrac < 0.95) {
+          tierCrit.classList.add("active-crit");
+          slaBadge.textContent = "25% SLA CREDIT";
+          slaBadge.className = "status-badge breach";
+        } else if (availFrac < 0.99) {
+          tierWarn.classList.add("active-warn");
+          slaBadge.textContent = "10% SLA CREDIT";
+          slaBadge.className = "status-badge breach";
+        } else {
+          tierOk.classList.add("active-ok");
+          slaBadge.textContent = "0% SLA CREDIT";
+          slaBadge.className = "status-badge ok";
+        }
+
+        // Disable Fail button if all nodes are already down
+        document.getElementById("btnFail").disabled = healthyNodes === 0;
+
+        // 16-Node Grid
+        document.getElementById("countHealthy").textContent = String(healthyNodes);
+        document.getElementById("countDown").textContent = String(downNodes);
+
+        const grid = document.getElementById("nodesGrid");
+        grid.innerHTML = "";
+        nodes.forEach((node) => {
+          const tile = document.createElement("div");
+          tile.className = "node-tile" + (node.healthy ? "" : " down");
+          const idStr = String(node.id).padStart(2, "0");
+
+          tile.innerHTML =
+            `<div class="node-top">` +
+              `<span class="node-id mono">NODE-${idStr}</span>` +
+              `<span class="node-state">${node.healthy ? "HEALTHY" : "FAILED"}</span>` +
+            `</div>` +
+            `<div class="node-gpu-tag mono">8&times; H100 SXM5</div>` +
+            `<div class="node-metrics mono">` +
+              `<span>Temp <strong>${Math.round(Number(node.temp_c) || 0)}&deg;C</strong></span>` +
+              `<span>Util <strong>${formatUtil(node.util)}</strong></span>` +
+            `</div>` +
+            `<div class="node-xid mono">` +
+              `<span>XID</span>` +
+              `<span>${node.xid ? "XID " + node.xid : "0 (OK)"}</span>` +
+            `</div>`;
+          grid.appendChild(tile);
+        });
+
+        // Cash Flow Breakdown
+        document.getElementById("cfRevenue").textContent = formatMoney(revenue);
+
+        const creditEl = document.getElementById("cfCredit");
+        creditEl.textContent = slaCredit > 0 ? `-${formatMoney(slaCredit)}` : "$0";
+        creditEl.className = slaCredit > 0 ? "cf-neg" : "";
+
+        const creditPct = revenue > 0 ? Math.round((slaCredit / revenue) * 100) : 0;
+        document.getElementById("cfCreditNote").textContent =
+          slaCredit > 0
+            ? `Triggered at ${formatPct(availFrac)} availability (${creditPct}% of revenue)`
+            : "Availability compliant (0%)";
+
+        document.getElementById("cfOpex").textContent = `-${formatMoney(opex)}`;
+
+        const noiEl = document.getElementById("cfNoi");
+        noiEl.textContent = formatMoney(noi);
+        noiEl.className = noi >= debtService ? "cf-pos" : "cf-neg";
+
+        document.getElementById("cfDebt").textContent = formatMoney(debtService);
+
+        const cfDscrEl = document.getElementById("cfDscr");
+        cfDscrEl.textContent = `${dscr.toFixed(2)}x`;
+        cfDscrEl.className = breach ? "cf-neg" : "cf-pos";
+
+        if (revenue > 0) {
+          const noiW = Math.max(0, (noi / revenue) * 100);
+          const opexW = Math.max(0, (opex / revenue) * 100);
+          const creditW = Math.max(0, (slaCredit / revenue) * 100);
+          document.getElementById("segNoi").style.width = `${noiW.toFixed(1)}%`;
+          document.getElementById("segOpex").style.width = `${opexW.toFixed(1)}%`;
+          document.getElementById("segCredit").style.width = `${creditW.toFixed(1)}%`;
+        }
+      }
+
+      // Actions
+      async function loadState() {
+        try {
+          const data = await apiRequest("/state");
+          render(normalizeState(data));
+        } catch (_err) {
+          setApiMode(true);
+          render(computeMockState());
+        }
+      }
+
+      async function handleFailNode() {
+        const btn = document.getElementById("btnFail");
+        btn.disabled = true;
+        try {
+          const data = await apiRequest("/fail", { method: "POST" });
+          render(normalizeState(data));
+          showToast("Injected XID 79 node failure");
+        } catch (_err) {
+          setApiMode(true);
+          render(mockFailNode());
+          showToast("Mock mode: injected XID 79 node failure");
+        } finally {
+          if (currentState) {
+            const anyHealthy = currentState.nodes.some((n) => n.healthy);
+            btn.disabled = !anyHealthy;
+          }
+        }
+      }
+
+      async function handleReset() {
+        try {
+          const data = await apiRequest("/reset", { method: "POST" });
+          render(normalizeState(data));
+          showToast("Cluster reset to 16/16 healthy nodes");
+        } catch (_err) {
+          setApiMode(true);
+          render(mockReset());
+          showToast("Mock mode: cluster reset to 16/16 healthy");
+        }
+      }
+
+      async function handleMemo() {
+        const btn = document.getElementById("btnMemo");
+        const memoCard = document.getElementById("memoCard");
+        const memoBody = document.getElementById("memoBody");
+        const memoMeta = document.getElementById("memoMeta");
+
+        btn.disabled = true;
+        btn.textContent = "Generating...";
+        memoCard.classList.remove("hidden");
+        memoBody.textContent = "Drafting lender covenant memo...";
+        memoMeta.textContent = "";
+
+        try {
+          const data = await apiRequest("/memo", { method: "POST" });
+          memoBody.textContent = data.memo || JSON.stringify(data, null, 2);
+          memoMeta.textContent = `Generated via /memo · ${new Date().toLocaleTimeString()}`;
+        } catch (_err) {
+          setApiMode(true);
+          memoBody.textContent = mockGenerateMemo(currentState || computeMockState());
+          memoMeta.textContent = `Generated via mock fallback · ${new Date().toLocaleTimeString()}`;
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Lender memo";
+          memoCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+      }
+
+      async function handleApplyContract() {
+        const input = document.getElementById("contractInput");
+        const status = document.getElementById("contractStatus");
+        const btn = document.getElementById("btnApplyContract");
+        const text = input.value.trim();
+
+        if (!text) {
+          status.textContent = "Paste contract terms first (or click 'Load sample').";
+          status.className = "contract-status err";
+          return;
+        }
+
+        btn.disabled = true;
+        btn.textContent = "Applying...";
+        status.textContent = "Parsing contract terms...";
+        status.className = "contract-status";
+
+        try {
+          const data = await apiRequest("/contract", {
+            method: "POST",
+            body: JSON.stringify({ text })
+          });
+          const nextState = normalizeState(data);
+          render(nextState);
+          status.textContent = `Applied via /contract — covenant ${Number(nextState.covenant).toFixed(2)}x, DSCR ${Number(nextState.dscr).toFixed(2)}x`;
+          status.className = "contract-status ok";
+          showToast("Contract terms applied");
+        } catch (_err) {
+          setApiMode(true);
+          const nextState = mockApplyContract(text);
+          render(nextState);
+          status.textContent = `Mock parsed — covenant ${Number(nextState.covenant).toFixed(2)}x, DSCR ${Number(nextState.dscr).toFixed(2)}x`;
+          status.className = "contract-status ok";
+          showToast("Mock mode: contract terms applied");
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Apply Contract";
+        }
+      }
+
+      // Wire events
+      document.getElementById("btnFail").addEventListener("click", handleFailNode);
+      document.getElementById("btnReset").addEventListener("click", handleReset);
+      document.getElementById("btnMemo").addEventListener("click", handleMemo);
+      document.getElementById("btnBannerMemo").addEventListener("click", handleMemo);
+      document.getElementById("btnApplyContract").addEventListener("click", handleApplyContract);
+
+      document.getElementById("apiPill").addEventListener("click", () => {
+        showToast("Checking API /state...");
+        loadState();
+      });
+
+      document.getElementById("btnSampleContract").addEventListener("click", () => {
+        document.getElementById("contractInput").value = SAMPLE_CONTRACT;
+        document.getElementById("contractStatus").textContent = "Sample loaded — click Apply Contract";
+        document.getElementById("contractStatus").className = "contract-status";
+      });
+
+      document.getElementById("btnCloseMemo").addEventListener("click", () => {
+        document.getElementById("memoCard").classList.add("hidden");
+      });
+
+      document.getElementById("btnCopyMemo").addEventListener("click", async () => {
+        const text = document.getElementById("memoBody").textContent;
+        try {
+          await navigator.clipboard.writeText(text);
+          showToast("Memo copied to clipboard");
+        } catch (_err) {
+          showToast("Select and copy the memo text");
+        }
+      });
+
+      // Initial boot
+      loadState();
+    })();
+  </script>
+</body>
+</html>
