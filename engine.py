@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import random
 from typing import Any, Dict, List
 
@@ -80,25 +81,31 @@ class TripwireEngine:
         return self.get_state()
 
     def apply_contract(self, terms: Dict[str, Any]) -> Dict[str, Any]:
-        float_fields = (
-            "rate_per_gpu_hr",
-            "hours_per_month",
-            "opex",
-            "debt_service",
-            "covenant",
-            "sla_tier1_threshold",
-            "sla_tier1_credit",
-            "sla_tier2_threshold",
-            "sla_tier2_credit",
-        )
-        for field in float_fields:
+        max_bounds = {
+            "rate_per_gpu_hr": 1e6,
+            "hours_per_month": 744.0,
+            "opex": 1e12,
+            "debt_service": 1e12,
+            "covenant": 100.0,
+            "sla_tier1_threshold": 1.0,
+            "sla_tier1_credit": 1.0,
+            "sla_tier2_threshold": 1.0,
+            "sla_tier2_credit": 1.0,
+        }
+        validated: Dict[str, float] = {}
+        for field, upper_bound in max_bounds.items():
             if field in terms and terms[field] is not None:
                 try:
                     val = float(terms[field])
                 except (TypeError, ValueError):
                     continue
-                if val >= 0:
-                    setattr(self, field, val)
+                if not math.isfinite(val) or val < 0 or val > upper_bound:
+                    continue
+                if field == "debt_service" and val == 0:
+                    continue
+                validated[field] = val
+        for field, val in validated.items():
+            setattr(self, field, val)
         return self.get_state()
 
     def get_state(self) -> Dict[str, Any]:

@@ -158,3 +158,20 @@ def test_anthropic_error_falls_back_cleanly(monkeypatch):
     assert contract_res.json()["debt_service"] == 100000
     assert contract_res.json()["covenant"] == 1.10
 
+
+def test_apply_contract_rejects_out_of_range_and_non_finite_values():
+    eng = TripwireEngine()
+    state = eng.apply_contract(
+        {
+            "opex": float("inf"),
+            "debt_service": 0,
+            "rate_per_gpu_hr": float("nan"),
+            "covenant": 1e309,
+        }
+    )
+    assert state["opex"] == 35000
+    assert state["debt_service"] == 120000
+    assert state["dscr"] == 1.27
+    assert state["covenant"] == 1.20
+
+
