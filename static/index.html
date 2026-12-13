@@ -1214,12 +1214,12 @@
         return computeMockState();
       }
 
-      function parseCurrency(text, patterns) {
+      function parseCurrency(text, patterns, allowZero = false) {
         for (const rx of patterns) {
           const m = text.match(rx);
           if (m && m[1]) {
             const val = parseFloat(m[1].replace(/,/g, ""));
-            if (Number.isFinite(val) && val > 0) return val;
+            if (Number.isFinite(val) && (val > 0 || (allowZero && val === 0))) return val;
           }
         }
         return null;
@@ -1236,7 +1236,7 @@
         ]);
         const opex = parseCurrency(text, [
           /(?:opex|operating\s*expenses?)[^0-9$]*\$?\s*([0-9][0-9,]*(?:\.[0-9]+)?)/i
-        ]);
+        ], true);
         const rate = parseCurrency(text, [
           /\$\s*([0-9]+(?:\.[0-9]+)?)\s*\/\s*gpu[-\s]*hr/i,
           /rate[^0-9$]*\$\s*([0-9]+(?:\.[0-9]+)?)/i
