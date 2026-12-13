@@ -1176,11 +1176,12 @@
         const sla_credit = Math.round(revenue * creditRate);
         const opex = Math.round(mockConfig.opex);
         const debt_service = Math.round(mockConfig.debt_service);
-        const dscr = debt_service > 0
-          ? Number(((revenue - sla_credit - opex) / debt_service).toFixed(2))
+        const rawDscr = debt_service > 0
+          ? (revenue - sla_credit - opex) / debt_service
           : 0;
+        const dscr = Number(rawDscr.toFixed(2));
         const covenant = Number(mockConfig.covenant.toFixed(2));
-        const breach = dscr < covenant;
+        const breach = rawDscr < mockConfig.covenant;
 
         return {
           nodes: mockNodes.map((n) => ({ ...n })),
