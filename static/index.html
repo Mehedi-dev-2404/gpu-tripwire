@@ -1230,7 +1230,8 @@
           /dscr[^0-9]*([0-9]+(?:\.[0-9]+)?)\s*x?/i
         ]);
         const debt = parseCurrency(text, [
-          /debt\s*service[^0-9$]*\$?\s*([0-9][0-9,]*(?:\.[0-9]+)?)/i
+          /debt\s*service(?!\s+coverage\b)[^0-9$\n]*\$\s*([0-9][0-9,]*(?:\.[0-9]+)?)/i,
+          /debt\s*service(?!\s+coverage\b)[^0-9$\n]*([0-9][0-9,]*(?:\.[0-9]+)?)/i
         ]);
         const opex = parseCurrency(text, [
           /(?:opex|operating\s*expenses?)[^0-9$]*\$?\s*([0-9][0-9,]*(?:\.[0-9]+)?)/i
