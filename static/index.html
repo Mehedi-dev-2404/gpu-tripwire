@@ -1245,13 +1245,29 @@
           /([0-9]+)\s*(?:hrs|hours)\s*\/\s*month/i
         ]);
 
-        if (cov !== null && cov < 10) mockConfig.covenant = cov;
-        if (debt !== null) mockConfig.debt_service = debt;
-        if (opex !== null) mockConfig.opex = opex;
-        if (rate !== null && rate < 100) mockConfig.ratePerGpuHr = rate;
-        if (hrs !== null && hrs <= 744) mockConfig.hoursPerMonth = hrs;
+        const applied = [];
+        if (cov !== null && cov < 10) {
+          mockConfig.covenant = cov;
+          applied.push("covenant");
+        }
+        if (debt !== null) {
+          mockConfig.debt_service = debt;
+          applied.push("debt service");
+        }
+        if (opex !== null) {
+          mockConfig.opex = opex;
+          applied.push("opex");
+        }
+        if (rate !== null && rate < 100) {
+          mockConfig.ratePerGpuHr = rate;
+          applied.push("rate");
+        }
+        if (hrs !== null && hrs <= 744) {
+          mockConfig.hoursPerMonth = hrs;
+          applied.push("hours");
+        }
 
-        return computeMockState();
+        return { state: computeMockState(), applied };
       }
 
       function mockGenerateMemo(state) {
@@ -1624,11 +1640,17 @@
           showToast("Contract terms applied");
         } catch (_err) {
           setApiMode(true);
-          const nextState = mockApplyContract(text);
-          render(nextState);
-          status.textContent = `Mock parsed — covenant ${Number(nextState.covenant).toFixed(2)}x, DSCR ${Number(nextState.dscr).toFixed(2)}x`;
-          status.className = "contract-status ok";
-          showToast("Mock mode: contract terms applied");
+          const { state: nextState, applied } = mockApplyContract(text);
+          if (applied.length === 0) {
+            status.textContent = "No recognized contract terms found (expected covenant, debt service, opex, rate, or hours).";
+            status.className = "contract-status err";
+            showToast("Mock mode: no recognized contract terms found");
+          } else {
+            render(nextState);
+            status.textContent = `Mock parsed (${applied.join(", ")}) — covenant ${Number(nextState.covenant).toFixed(2)}x, DSCR ${Number(nextState.dscr).toFixed(2)}x`;
+            status.className = "contract-status ok";
+            showToast("Mock mode: contract terms applied");
+          }
         } finally {
           btn.disabled = false;
           btn.textContent = "Apply Contract";
