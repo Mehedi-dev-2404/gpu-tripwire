@@ -141,5 +141,5 @@ class TripwireEngine:
             "debt_service": _clean_number(self.debt_service),
             "dscr": dscr,
             "covenant": covenant,
-            "breach": dscr < covenant,
+            "breach": raw_dscr < self.covenant,
         }
