@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import os
 import re
@@ -97,15 +99,22 @@ def _generate_memo(state: Dict[str, Any]) -> str:
         return _fallback_memo(state)
 
 
-def _parse_number(raw: str) -> float:
-    return float(raw.replace(",", "").strip())
+def _parse_number(raw: str, suffix: str | None = None) -> float:
+    val = float(raw.replace(",", "").strip())
+    if suffix:
+        unit = suffix.lower()
+        if unit == "k":
+            val *= 1_000
+        elif unit == "m":
+            val *= 1_000_000
+    return val
 
 
 def _fallback_parse_contract(text: str) -> Dict[str, float]:
     terms: Dict[str, float] = {}
 
     rate_match = re.search(
-        r"\$\s*([\d,]+(?:\.\d+)?)\s*(?:/|per\s*)gpu(?:[-\s]*hr|h)?",
+        r"\$\s*([\d,]+(?:\.\d+)?)\s*(?:/|per\s+)gpu(?:\s*[-/]\s*|\s+per\s+)(?:hr|hour|h)\b",
         text,
         re.IGNORECASE,
     )
@@ -113,7 +122,7 @@ def _fallback_parse_contract(text: str) -> Dict[str, float]:
         terms["rate_per_gpu_hr"] = _parse_number(rate_match.group(1))
 
     hours_match = re.search(
-        r"([\d,]+(?:\.\d+)?)\s*(?:hrs?|hours?)(?:\s*/\s*month|\s*per\s*month)?",
+        r"([\d,]+(?:\.\d+)?)\s*(?:hrs?|hours?)\s*(?:/|per\s+)mo(?:nth)?\b",
         text,
         re.IGNORECASE,
     )
@@ -121,23 +130,23 @@ def _fallback_parse_contract(text: str) -> Dict[str, float]:
         terms["hours_per_month"] = _parse_number(hours_match.group(1))
 
     opex_match = re.search(
-        r"opex[^0-9$]*\$?\s*([\d,]+(?:\.\d+)?)",
+        r"\bopex\s*(?:(?:is|at|of)\s+|[:=]\s*)*\$?\s*([\d,]+(?:\.\d+)?)\s*([kKmM])?\b",
         text,
         re.IGNORECASE,
     )
     if opex_match:
-        terms["opex"] = _parse_number(opex_match.group(1))
+        terms["opex"] = _parse_number(opex_match.group(1), opex_match.group(2))
 
     debt_match = re.search(
-        r"debt\s*service[^0-9$]*\$?\s*([\d,]+(?:\.\d+)?)",
+        r"\bdebt\s+service\s*(?:(?:is|at|of)\s+|[:=]\s*)*\$?\s*([\d,]+(?:\.\d+)?)\s*([kKmM])?\b",
         text,
         re.IGNORECASE,
     )
     if debt_match:
-        terms["debt_service"] = _parse_number(debt_match.group(1))
+        terms["debt_service"] = _parse_number(debt_match.group(1), debt_match.group(2))
 
     covenant_match = re.search(
-        r"(?:dscr\s*covenant|covenant(?:\s*dscr)?|min(?:imum)?\s*dscr)[^0-9]*([\d]+(?:\.\d+)?)",
+        r"\b(?:dscr\s+covenant|covenant(?:\s+dscr)?|min(?:imum)?\s+dscr)\s*(?:(?:is|at|of)\s+|[:=]\s*)*([\d]+(?:\.\d+)?)x?\b",
         text,
         re.IGNORECASE,
     )

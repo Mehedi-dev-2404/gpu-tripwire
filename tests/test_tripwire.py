@@ -175,3 +175,28 @@ def test_apply_contract_rejects_out_of_range_and_non_finite_values():
     assert state["covenant"] == 1.20
 
 
+def test_marginal_dscr_below_covenant_still_breaches():
+    eng = TripwireEngine()
+    state = eng.apply_contract({"debt_service": 126990, "covenant": 1.20})
+    assert state["dscr"] == 1.20
+    assert state["breach"] is True
+
+
+def test_fallback_contract_parser_edge_cases():
+    client = TestClient(app_module.app)
+
+    res = client.post(
+        "/contract",
+        json={
+            "text": "Opex unchanged; debt service $100k; $500 per GPU setup fee; 4 hours remediation window."
+        },
+    )
+    assert res.status_code == 200
+    state = res.json()
+    assert state["opex"] == 35000
+    assert state["debt_service"] == 100000
+    assert state["revenue"] == 186880
+    assert state["breach"] is False
+
+
+
